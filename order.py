@@ -1,5 +1,4 @@
 """Update the public UNBØ portfolio only after validating the source and the order."""
-import hashlib
 import json
 import os
 import re
@@ -11,10 +10,8 @@ from urllib.parse import urlsplit
 ACCOUNT = "unbo.studio"
 OWNER = "55315295722"
 IG = "https://www.instagram.com/"
-ROOT = "https://raw.githubusercontent.com/afonsoquinta/unbo-studio/main/"
 CODE = re.compile(r"[a-zA-Z0-9_-]{5,32}")
 LIMIT = 1024 * 1024
-TAG = re.compile(r"(?<![\w/])[#＃](\w+)", re.UNICODE)
 
 
 def require(ok, why):
@@ -137,89 +134,6 @@ def select_order(posts, count, previous, visible):
     return visible
 
 
-def first_slide(p):
-    if p.get("__typename") == "GraphSidecar":
-        return p["edge_sidecar_to_children"]["edges"][0]["node"]
-    return p
-
-
-def film_bytes(post):
-    parent = post_data(post["shortcode"])
-    slide = first_slide(parent)
-    require(slide["is_video"] and slide["id"] == first_slide(post)["id"]
-            and slide.get("owner", parent["owner"])["username"] == ACCOUNT,
-            "Mismatched film")
-    buf = fetch(slide["video_url"], 25 * LIMIT)
-    require(buf[4:8] == b"ftyp" and b"moov" in buf and b"mdat" in buf, "Invalid MP4")
-    return buf
-
-
-def image_bytes(slide):
-    data = fetch(slide["display_url"], 10 * LIMIT)
-    require(data.startswith(b"\xff\xd8\xff") and data.endswith(b"\xff\xd9"), "Invalid JPEG")
-    return data
-
-
-def asset(files, path, data):
-    files[path] = data
-    return ROOT + path + "?v=" + hashlib.sha256(data).hexdigest()[:12]
-
-
-def export(posts, ids):
-    files, cards = {}, []
-    for code in ids:
-        post = check_owner(posts[code], public_profile=True)
-        require(code == post["shortcode"], "Post ID mismatch")
-        edges = post["edge_media_to_caption"]["edges"]
-        caption = edges[0]["node"]["text"].strip() if edges else ""
-        tags = {t.casefold() for t in TAG.findall(caption)}
-        if not tags:
-            continue
-        slide = first_slide(post)
-        img = image_bytes(slide)
-        card = {"permalink": IG + "p/" + code + "/",
-                "caption": "#featured" if "featured" in tags else caption,
-                "mediaType": "IMAGE", "isFilm": slide["is_video"],
-                "mediaUrl": asset(files, "covers/" + code + ".jpg", img)}
-        dims = slide.get("dimensions", {})
-        if all(type(dims.get(k)) == int and 0 < dims[k] < 20000 for k in ("width", "height")):
-            card.update(width=dims["width"], height=dims["height"])
-        if slide["is_video"]:
-            try:
-                movie = film_bytes(post)
-            except (KeyError, ValueError, IndexError, TypeError):
-                # Reuse only a previously verified film for this exact slide.
-                path = Path("films", code + ".mp4")
-                old = json.loads(Path("feed.json").read_text())["posts"] if Path("feed.json").exists() else []
-                movie = None
-                if path.is_file() and any(p["permalink"] == card["permalink"]
-                        and p.get("filmSlide") == slide["shortcode"] for p in old):
-                    movie = path.read_bytes()
-                print("Film temporarily unavailable. Using prior matching film or cover.")
-            if movie:
-                card["videoUrl"] = asset(files, "films/" + code + ".mp4", movie)
-                card["filmSlide"] = slide["shortcode"]
-        cards.append(card)
-    files["order.json"] = json.dumps({"account": ACCOUNT, "ids": ids}).encode()
-    files["feed.json"] = (json.dumps({"username": ACCOUNT, "posts":cards},
-                                     indent=2, ensure_ascii=False) + "\n").encode()
-    return files
-
-
-def save(files):
-    for name, data in files.items():
-        path = Path(name)
-        path.parent.mkdir(exist_ok=True)
-        if not path.exists() or path.read_bytes() != data:
-            temp = path.with_suffix(".tmp")
-            temp.write_bytes(data)
-            temp.replace(path)
-    for folder, ext in [("covers","jpg"), ("films","mp4")]:
-        for path in Path(folder).glob("*." + ext):
-            if CODE.fullmatch(path.stem) and str(path) not in files:
-                path.unlink()
-
-
 def main():
     prev = json.loads(Path("order.json").read_text())
     require(prev["account"] == ACCOUNT, "Wrong previous account")
@@ -230,17 +144,12 @@ def main():
         print("Visual grid unavailable. Only a refresh with identical membership is allowed.")
         visual = None
     ids = select_order(posts, count, prev["ids"], visual)
-    if "--portfolio" not in sys.argv:
-        target = Path("order.json")
-        if ids != prev["ids"]:
-            tmp = target.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"account": ACCOUNT, "ids":ids}))
-            tmp.replace(target)
-        print("Verified order for", len(ids), "posts")
-        return
-    files = export(posts, ids)
-    save(files)
-    print("Profile verified:", len(ids), "posts,", len(json.loads(files['feed.json'])['posts']), "eligible.")
+    target = Path("order.json")
+    if ids != prev["ids"]:
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"account": ACCOUNT, "ids":ids}))
+        tmp.replace(target)
+    print("Verified order for", len(ids), "posts")
 
 
 if __name__ == "__main__":
