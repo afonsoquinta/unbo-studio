@@ -1,20 +1,35 @@
-from playwright.sync_api import sync_playwright
+import json
+import re
+from datetime import datetime, timezone
 from pathlib import Path
-import json,os
-with sync_playwright() as p:
- b=p.chromium.launch(executable_path=os.getenv('CHROME_PATH'),args=['--no-sandbox'] if os.getenv('CHROME_PATH') else [])
- t=b.new_page(viewport={'width':1400,'height':1000})
- t.goto('https://www.instagram.com/unbo.studio/',wait_until='domcontentloaded',timeout=30000)
- t.wait_for_timeout(6500)
- print(t.url.split("?")[0],t.title()[:90],t.locator("body").inner_text()[:100])
- t.wait_for_timeout(3500)
- if t.url.split('?')[0].rstrip('/')!='https://www.instagram.com/unbo.studio': raise RuntimeError('Profile unavailable')
- ids=t.evaluate(r"""()=>[...new Set(Array.from(document.links,a=>{
- const r=a.getBoundingClientRect(), m=a.pathname.match(/^\/(?:unbo\.studio\/)?(?:p|reel)\/([\w-]+)\/?$/);
- return a.hostname==="www.instagram.com" && m && r.width>50 && r.height>50 && a.querySelector('img') ? {id:m[1],y:Math.round(r.top),x:r.left}:null
- }).filter(Boolean).sort((a,b)=>a.y-b.y||a.x-b.x).map(e=>e.id))]""")
- b.close()
- if not ids: raise RuntimeError('Grid unavailable')
- print(ids)
- Path('order.tmp').write_text(json.dumps({'account':'unbo.studio','ids':ids}))
- Path('order.tmp').replace('order.json')
+from subprocess import check_output
+
+FEED = "https://feeds.behold.so/c1sndRrFImwRMCt7kBSY"
+# Earlier test posts were deliberately absent from the site's published list.
+START = datetime(2026, 12, 13, 22, 37, 53, tzinfo=timezone.utc)
+
+
+def grid(data):
+    if data["username"].lower() != "unbo.studio":
+        raise ValueError("Unexpected feed account")
+    ids = {}
+    for post in data["posts"]:
+        if datetime.fromisoformat(post["timestamp"]) < START:
+            continue
+        if not re.search(r"[#＃]\w+", post.get("caption") or ""):
+            continue
+        match = re.fullmatch(r"https://www\.instagram\.com/(?:p|reel)/([a-zA-Z0-9_-]+)/?", post["permalink"])
+        if not match:
+            raise ValueError("Unexpected Instagram URL")
+        ids[match[1]] = None
+    if not ids:
+        raise ValueError("No eligible posts, keeping the previous grid")
+    return {"account": "unbo.studio", "ids": list(ids)}
+
+
+if __name__ == "__main__":
+    raw = check_output(["curl", "-fsS", "--max-time", "30", "--retry", "2", FEED])
+    result = grid(json.loads(raw))
+    tmp = Path("order.tmp")
+    tmp.write_text(json.dumps(result), encoding="utf-8")
+    tmp.replace("order.json")
