@@ -31,7 +31,7 @@ def grid(data):
 def profile():
     from playwright.sync_api import sync_playwright
     with sync_playwright() as p:
-        browser = p.chromium.launch(channel=os.getenv("GRID_BROWSER", "chrome"))
+        browser = p.chromium.launch(channel=os.getenv("GRID_BROWSER"))
         page = browser.new_page(viewport={"width": 1400, "height": 1000})
         url = "https://www.instagram.com/unbo.studio/"
         page.goto(url, wait_until="domcontentloaded", timeout=30000)
@@ -49,6 +49,7 @@ def profile():
 def arrange(feed, previous, visible):
     ranked = list(dict.fromkeys(i for i in visible if i in feed))
     if len(ranked) == len(feed):
+        print("Verified profile order:", ranked)
         return ranked
     print("Incomplete profile. Preserving existing order and adding new posts.")
     return [i for i in feed if i not in previous] + [i for i in previous if i in feed]
@@ -61,7 +62,7 @@ if __name__ == "__main__":
     try:
         visible = profile()
     except Exception as exc:
-        print("Instagram unavailable:", type(exc).__name__)
+        print("Instagram unavailable:", str(exc)[:300])
         visible = []
     result["ids"] = arrange(result["ids"], previous, visible)
     tmp = Path("order.tmp")
