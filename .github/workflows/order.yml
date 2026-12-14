@@ -1,6 +1,9 @@
 name: Instagram grid
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['order.py', '.github/workflows/order.yml']
   schedule:
     - cron: '4,14,24,34,44,54 * * * *'
 permissions:
@@ -13,6 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          python3 -m pip install playwright==1.55.0
           python3 order.py
           git config user.name "UNBO grid"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
