@@ -1,3 +1,9 @@
-O Blogger combina o feed de @unbo.studio no Behold com order.json. O GitHub Actions verifica o feed a cada 10 minutos e permite execução manual. O site pode demorar mais alguns minutos a receber o ficheiro em cache.
+# UNBØ
 
-Usar uma hashtag na legenda, por exemplo #projects ou #featured. A ordem segue a grelha pública do Instagram quando todas as publicações elegíveis estão visíveis. Se a leitura falhar, o programa mantém a ordem anterior e acrescenta novas publicações no início. O conteúdo vem do Behold e só aparecem publicações disponíveis no feed. O início em 13/12/2026 às 22h37m53 UTC mantém fora da página os testes anteriores. Em caso de erro ou lista vazia, mantém-se a última lista válida.
+O ficheiro `order.json` lista os identificadores públicos de @unbo.studio pela ordem da grelha, da esquerda para a direita e de cima para baixo. O repositório não recebe imagens, vídeos nem legendas do Instagram.
+
+O GitHub Actions agenda uma verificação de dez em dez minutos. A execução pode atrasar-se. A acção **Instagram grid** também permite iniciar uma verificação manual. O programa compara duas leituras da grelha com as publicações do perfil. Quando não consegue confirmar a ordem, mantém a última sequência válida. O contador do Instagram pode omitir uma publicação fixada.
+
+O novo tema do Blogger lê o [feed público](https://unbo-studio-feed.afonsoquinta.chatgpt.site/feed.json). O serviço cruza os identificadores com os conteúdos públicos disponíveis no Instagram e conserva os resultados em memória por um minuto. Os ficheiros multimédia são transmitidos a pedido. O tema consulta o feed a cada dois minutos enquanto a página está visível e ao regressar ao separador.
+
+Uma publicação precisa de uma hashtag para aparecer. O texto anterior à primeira hashtag dá o título e o texto seguinte dá a descrição. A etiqueta `#featured` oculta o texto e as etiquetas dessa publicação. Nos carrosséis é mostrado o primeiro elemento. A leitura depende da disponibilidade do perfil público do Instagram.
