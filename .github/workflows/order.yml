@@ -1,11 +1,6 @@
 name: Instagram grid
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ['order.py', '.github/workflows/order.yml']
-  schedule:
-    - cron: '4,14,24,34,44,54 * * * *'
 permissions:
   contents: write
 concurrency: instagram-grid
